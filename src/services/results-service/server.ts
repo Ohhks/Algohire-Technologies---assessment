@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { z } from 'zod';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, and } from 'drizzle-orm';
 import { config } from '../../shared/config.js';
 import { getDb } from '../../shared/db.js';
 import { resultReadModel, meritSnapshots } from '../../db/schema.js';
@@ -126,20 +126,27 @@ export function createResultsApp() {
         return;
       }
       const db = await getDb();
+      const deptCode = String(req.params.code);
       const rows = await db
         .select({
           rollNumber: resultReadModel.rollNumber,
           meritRank: resultReadModel.meritRank,
           normalisedMarks: resultReadModel.normalisedMarks,
+          selectedDepartmentCode: resultReadModel.selectedDepartmentCode,
           selectedPost: resultReadModel.selectedPost,
           revision: resultReadModel.revision,
           revisionReason: resultReadModel.revisionReason,
         })
         .from(resultReadModel)
-        .where(eq(resultReadModel.revision, clock.activeRevision));
+        .where(
+          and(
+            eq(resultReadModel.revision, clock.activeRevision),
+            eq(resultReadModel.selectedDepartmentCode, deptCode)
+          )
+        )
+        .orderBy(resultReadModel.meritRank);
 
-      const filtered = rows.filter((r) => r.meritRank > 0);
-      res.json({ published: true, revision: clock.activeRevision, departmentCode: req.params.code, candidates: filtered });
+      res.json({ published: true, revision: clock.activeRevision, departmentCode: deptCode, candidates: rows });
     } catch (err) {
       next(err);
     }

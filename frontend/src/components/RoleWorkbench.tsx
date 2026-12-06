@@ -34,6 +34,7 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
   const [helpRoll, setHelpRoll] = useState('SSRB26-100001');
   const [helpData, setHelpData] = useState<any>(null);
   const [deptLogs, setDeptLogs] = useState<any>(null);
+  const [deptSelections, setDeptSelections] = useState<any>(null);
   const [notifyStats, setNotifyStats] = useState<any>(null);
   const [objQ, setObjQ] = useState(12);
   const [objAns, setObjAns] = useState('B');
@@ -147,7 +148,12 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
         setReviewQueue(q.queue || []);
       }
       if (user.role === 'DEPARTMENT') {
-        setDeptLogs(await apiFetch('/sim/department/logs'));
+        const [logs, sels] = await Promise.all([
+          apiFetch('/sim/department/logs'),
+          apiFetch('/api/departments/DEPT-01/selections', {}, token).catch(() => ({ published: false, candidates: [] })),
+        ]);
+        setDeptLogs(logs);
+        setDeptSelections(sels);
       }
     } catch (e: any) {
       setErrMsg(e.message);
@@ -248,6 +254,12 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
                 </dd>
                 <dt>Admit card status</dt>
                 <dd className="fig">{admitStatus?.cardStatus || 'PENDING ALLOCATION'}</dd>
+                {admitStatus?.qrToken && (
+                  <>
+                    <dt>QR token</dt>
+                    <dd className="fig" style={{ wordBreak: 'break-all' }}>{admitStatus.qrToken}</dd>
+                  </>
+                )}
                 {admitStatus?.centreName && (
                   <>
                     <dt>Allotted centre</dt>
@@ -257,6 +269,28 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
               </dl>
 
               <div className="hero-actions" style={{ marginTop: 'var(--space-md)' }}>
+                {candData.application.feeStatus === 'UNPAID' && (
+                  <button
+                    type="button"
+                    className="btn btn--ink btn--sm"
+                    disabled={busy}
+                    onClick={() =>
+                      runAction(async () => {
+                        const init = await apiFetch('/api/payments/exam-fee', { method: 'POST', body: '{}' }, token);
+                        await apiFetch('/sim/payment/charge', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            idempotencyKey: init.payment.idempotencyKey,
+                            gatewayTxnId: init.payment.gatewayTxnId,
+                          }),
+                        });
+                        return 'Exam fee (₹500) captured idempotently.';
+                      })
+                    }
+                  >
+                    Pay ₹500 fee
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn--ink btn--sm"
@@ -302,7 +336,12 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
                   <dt>Normalised marks</dt>
                   <dd className="fig">{candResult.result.normalisedMarks}</dd>
                   <dt>Raw marks</dt>
-                  <dd className="fig">{candResult.result.rawMarks}</dd>
+                  <dd className="fig">
+                    {candResult.result.rawMarks}
+                    {candResult.result.provisionalMarks !== null && candResult.result.provisionalMarks !== undefined
+                      ? ` (from ${candResult.result.provisionalMarks})`
+                      : ''}
+                  </dd>
                   <dt>Merit rank</dt>
                   <dd className="fig">#{candResult.result.meritRank} ({candResult.result.selectionStatus})</dd>
                 </dl>
@@ -656,6 +695,11 @@ export function RoleWorkbench({ user, token, onAuth, onLogout }: Props) {
               <h3>Department webhook receiver and verification</h3>
               <span className="fig">{deptLogs?.receivedCount ?? 0} verified payloads</span>
             </div>
+            <p className="metric-lbl" style={{ marginTop: 'var(--space-xs)' }}>
+              {deptSelections?.published
+                ? `DEPT-01 selected candidates (Rev ${deptSelections.revision}): ${deptSelections.candidates.length}`
+                : 'Selection list publishes when board opens the result clock.'}
+            </p>
             <div className="hero-actions" style={{ marginTop: 'var(--space-md)' }}>
               <button
                 type="button"
