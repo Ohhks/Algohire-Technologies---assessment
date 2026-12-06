@@ -4,8 +4,8 @@ Resilient, event-driven full-stack examination platform handling candidate regis
 
 ## Links & Deliverables Index
 
-- **Live Deployment URL**: `https://parikshahub.example.gov.in` *(deploy target; run locally in 1 command via Docker Compose below)*
-- **Walkthrough Video (≤ 3 min)**: `ParikshaHub_Walkthrough_3min.mp4` *(upload to Google Drive / Loom with public view access before submitting form)*
+- **Live Deployment URL**: `Not deployed` *(per Algohire Dec 5 assessment update; runs locally in 1 command via Docker Compose or `npm run dev:all`)*
+- **Walkthrough Video (≤ 3 min)**: `ParikshaHub_Walkthrough_3min.mp4` *(Google Drive view link — update once Drive upload completes)*
 - **Documents**:
   - [Solution Document](docs/solution.md) — derived requirements, conflicts & decisions, architecture diagram, service boundaries, ADRs, scenario scorecard, AI verification log
   - [OpenAPI 3.1 Specification](docs/openapi.yaml) — public, candidate, ops, admin, and department endpoints
