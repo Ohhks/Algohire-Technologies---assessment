@@ -39,9 +39,9 @@ Services start automatically with database migrations and realistic demo data (3
 ```bash
 npm install
 npm --prefix frontend install
+npm --prefix frontend run build
 npm run dev:all
-# In a second terminal:
-npm --prefix frontend run dev
+# Open http://localhost:3000 (serves frontend + proxies all services & simulators)
 ```
 
 ## Scaling & Fault Resilience Commands
