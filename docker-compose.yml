@@ -1,0 +1,191 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pariksha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pariksha_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-parikshahub}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pariksha -d parikshahub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: pariksha
+      RABBITMQ_DEFAULT_PASS: pariksha_pass
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 8s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  gateway-portal:
+    build: .
+    command: ["npm", "run", "start:gateway"]
+    environment: &common_env
+      DATABASE_URL: postgresql://pariksha:pariksha_pass@postgres:5432/parikshahub
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://pariksha:pariksha_pass@rabbitmq:5672
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub-artifacts
+      GATEWAY_URL: http://gateway-portal:4001
+      EXAM_OPS_URL: http://exam-ops:4002
+      RESULTS_URL: http://results-service:4003
+      NOTIFICATION_URL: http://notification-service:4004
+      SIMULATOR_URL: http://simulators:4005
+      USE_EMBEDDED_INFRA: "0"
+    ports:
+      - "4001:4001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  exam-ops:
+    build: .
+    command: ["npm", "run", "start:exam-ops"]
+    environment: *common_env
+    ports:
+      - "4002:4002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  results-service:
+    build: .
+    command: ["npm", "run", "start:results"]
+    environment: *common_env
+    ports:
+      - "4003:4003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build: .
+    command: ["npm", "run", "start:notifications"]
+    environment: *common_env
+    ports:
+      - "4004:4004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  simulators:
+    build: .
+    command: ["npm", "run", "start:simulators"]
+    environment: *common_env
+    ports:
+      - "4005:4005"
+
+  outbox-relay:
+    build: .
+    command: ["npm", "run", "worker:outbox"]
+    environment: *common_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker-admit:
+    build: .
+    command: ["npm", "run", "worker:admit"]
+    environment: *common_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker-scoring:
+    build: .
+    command: ["npm", "run", "worker:scoring"]
+    environment: *common_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker-notify:
+    build: .
+    command: ["npm", "run", "worker:notify"]
+    environment: *common_env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - gateway-portal
+      - exam-ops
+      - results-service
+      - notification-service
+      - simulators
+
+  test-runner:
+    build: .
+    profiles: ["test"]
+    environment:
+      <<: *common_env
+      USE_EMBEDDED_INFRA: "0"
+    command: ["npm", "run", "scenarios", "--", "--seed", "20261206"]
+    depends_on:
+      - gateway-portal
+      - exam-ops
+      - results-service
+      - notification-service
+      - simulators
+
+volumes:
+  pg_data:
+  minio_data:
