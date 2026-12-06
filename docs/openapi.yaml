@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: Saptagiri State Recruitment Board Examination Platform API (Public, Candidate, Ops, Results, Department & Admin endpoints).
+servers:
+  - url: http://localhost:4001
+    description: Gateway Portal Service
+  - url: http://localhost:4002
+    description: Exam Operations Service
+  - url: http://localhost:4003
+    description: Results Read Service
+  - url: http://localhost:4004
+    description: Notification Service
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /api/auth/demo-login:
+    post:
+      summary: Sign in as a demo board role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [CANDIDATE, CONTROLLER, FINANCE, SCANNER, EXPERT, HELPDESK, DEPARTMENT]
+      responses:
+        '200':
+          description: JWT token and authenticated user profile
+  /api/auth/passkey/register:
+    post:
+      summary: Register FIDO2/WebAuthn Passkey credential
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Passkey registered }
+  /api/applications:
+    post:
+      summary: Register a new candidate application
+      responses:
+        '201': { description: Application created with unique roll number }
+  /api/applications/{id}/photo:
+    post:
+      summary: Update candidate photo (bumps photoVersion, triggers priority=1 admit regeneration)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Photo updated }
+  /api/payments/exam-fee:
+    post:
+      summary: Initiate idempotent ₹500 exam fee payment
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Idempotent payment record }
+  /api/payments/callback:
+    post:
+      summary: Idempotent payment gateway webhook callback
+      responses:
+        '200': { description: Payment settled or deduplicated }
+  /api/objections:
+    post:
+      summary: File answer key objection (₹100 idempotent capture)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Objection filed }
+  /api/objections/resolve:
+    post:
+      summary: Resolve objections and refund upheld ones exactly once
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Resolution and refund summary }
+  /api/ops/allocate:
+    post:
+      summary: Run deterministic centre-shift seat allocation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Allocation counts }
+  /api/ops/centres/{code}/cancel:
+    post:
+      summary: Cancel a centre and move only displaced candidates
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Displaced candidate reallocation summary }
+  /api/ops/scans/chunk:
+    post:
+      summary: Resumable idempotent chunked OMR sheet upload
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Ingestion summary }
+  /api/ops/attendance:
+    post:
+      summary: Submit centre attendance (flags sheets if ABSENT arrives out of order)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Attendance recorded }
+  /api/ops/keys/revise:
+    post:
+      summary: Publish revised final answer key and trigger re-scoring
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Key revision published }
+  /api/ops/results/publish:
+    post:
+      summary: Compute normalisation and publish revision (blocked if sheets pending review)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Revision published }
+        '409': { description: Publication gate blocked by unscored/manual-review sheets }
+  /api/qr/verify/{qrToken}:
+    get:
+      summary: Public non-PII cryptographic QR verification
+      parameters:
+        - name: qrToken
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Validity status (VALID or INVALIDATED) }
+  /api/results/{rollNumber}:
+    get:
+      summary: Time-gated candidate result lookup from isolated Redis/Read Model
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: rollNumber
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Result card or NOT_PUBLISHED_YET }
+        '403': { description: PII isolation violation }
+  /api/departments/{code}/selections:
+    get:
+      summary: Fetch selected candidates for a recruiting department
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Department selection list }
+  /api/admin/clock:
+    post:
+      summary: Set system clock override or results publication timestamp
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Updated clock state }
+  /api/admin/merit/rebuild:
+    post:
+      summary: Wipe merit read-model and rebuild deterministically from scoring_history_log
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Rebuild summary }
